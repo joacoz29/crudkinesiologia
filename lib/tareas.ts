@@ -396,3 +396,57 @@ export function pacientesActivos(
   }
   return activos
 }
+
+// ── Seguimiento en Recepción (antes en Admin → Datos) ───────────────────────
+
+export interface PorAgotar {
+  patientId: string
+  nombre: string
+  telefono?: string
+  used: number
+  authorized: number
+  restantes: number
+}
+
+/** Pacientes con 2 sesiones o menos de su autorización (agotados primero). */
+export function sesionesPorAgotar(patients: Patient[], soloIds?: Set<string>): PorAgotar[] {
+  const out: PorAgotar[] = []
+  for (const p of patients) {
+    if (soloIds && !soloIds.has(p.id)) continue
+    const stats = getSessionStats(p)
+    if (!stats || stats.authorized - stats.used > 2) continue
+    out.push({
+      patientId: p.id,
+      nombre: nombreCompleto(p),
+      telefono: p.telefono || undefined,
+      used: stats.used,
+      authorized: stats.authorized,
+      restantes: stats.authorized - stats.used,
+    })
+  }
+  return out.sort((a, b) => a.restantes - b.restantes || a.nombre.localeCompare(b.nombre))
+}
+
+export interface Inasistente {
+  patientId?: string
+  nombre: string
+  faltas: number
+  justificadas: number
+}
+
+/** Pacientes con más faltas en el mes `mesKey` (yyyy-MM), los `max` primeros. */
+export function inasistentesDelMes(turnosPorFecha: Record<string, Turno[]>, mesKey: string, max = 8): Inasistente[] {
+  const porPaciente = new Map<string, Inasistente>()
+  for (const [fecha, turnos] of Object.entries(turnosPorFecha)) {
+    if (!fecha.startsWith(mesKey)) continue
+    for (const t of turnos) {
+      if (t.estado !== "ausente") continue
+      const key = t.patientId ?? nombreCompleto(t).toLowerCase()
+      const cur = porPaciente.get(key) ?? { patientId: t.patientId, nombre: nombreCompleto(t), faltas: 0, justificadas: 0 }
+      cur.faltas++
+      if (t.justificado) cur.justificadas++
+      porPaciente.set(key, cur)
+    }
+  }
+  return [...porPaciente.values()].sort((a, b) => b.faltas - a.faltas || a.nombre.localeCompare(b.nombre)).slice(0, max)
+}

@@ -16,6 +16,8 @@ import {
   recenciaPacientes,
   pacientesActivos,
   MESES_FICHA_ANTIGUA,
+  sesionesPorAgotar,
+  inasistentesDelMes,
   tareaKind,
   type Tarea,
   type TareaCategoria,
@@ -27,6 +29,8 @@ import { Button } from "@/components/ui/button"
 import { EditarTurnoModal } from "@/components/editar-turno-modal"
 import { NuevoTurnoModal } from "@/components/nuevo-turno-modal"
 import { PacientesDuplicados } from "@/components/pacientes-duplicados"
+import { RecepcionSeguimiento } from "@/components/recepcion-seguimiento"
+import { es } from "date-fns/locale"
 import {
   ClipboardList,
   UserCog,
@@ -428,9 +432,12 @@ export function TareasPendientes({
   // Las tareas de datos/seguimiento de pacientes sin actividad en ~6 meses van a
   // "Fichas antiguas" (plegada, fuera del total): son la mayoría y tapaban lo
   // accionable. Los turnos (operativo) siempre son actuales.
+  const activos = useMemo(
+    () => pacientesActivos(patients, turnos, formatInTimeZone(new Date(), TZ, "yyyy-MM-dd")),
+    [patients, turnos],
+  )
   const { porCategoria, antiguas } = useMemo(() => {
     const hoyKey = formatInTimeZone(new Date(), TZ, "yyyy-MM-dd")
-    const activos = pacientesActivos(patients, turnos, hoyKey)
     const map: Record<TareaCategoria, Tarea[]> = { datos: [], clinico: [], operativo: [] }
     const antiguas: Tarea[] = []
     for (const t of tareas) {
@@ -439,7 +446,19 @@ export function TareasPendientes({
     }
     map.datos = ordenarPorRecencia(map.datos, recenciaPacientes(patients, turnos, hoyKey), hoyKey)
     return { porCategoria: map, antiguas }
-  }, [tareas, patients, turnos])
+  }, [tareas, patients, turnos, activos])
+
+  // Seguimiento (antes en Admin → Datos): a quién pedirle la nueva orden y quién
+  // falta seguido este mes. Datos ya cargados: el rango de turnos arranca 45 días
+  // atrás, así que cubre el mes en curso entero.
+  const seguimiento = useMemo(() => {
+    const ahora = new Date()
+    return {
+      porAgotar: sesionesPorAgotar(patients, activos),
+      inasistentes: inasistentesDelMes(filtrarTurnosPorEspecialidad(turnos, especialidad), formatInTimeZone(ahora, TZ, "yyyy-MM")),
+      mesNombre: formatInTimeZone(ahora, TZ, "MMMM", { locale: es }),
+    }
+  }, [patients, activos, turnos, especialidad])
 
   // Cada grupo de duplicados cuenta como un pendiente urgente (antes era una tarea
   // `dni_duplicado` por grupo) → los totales del encabezado y el badge no se mueven.
@@ -517,6 +536,15 @@ export function TareasPendientes({
               />
             )
           })}
+
+          {!turnosLoading && (
+            <RecepcionSeguimiento
+              porAgotar={seguimiento.porAgotar}
+              inasistentes={seguimiento.inasistentes}
+              mesNombre={seguimiento.mesNombre}
+              onAbrirFicha={onAbrirFicha}
+            />
+          )}
 
           {/* Fichas antiguas: tareas de pacientes sin actividad hace +6 meses.
               Plegada y sin urgencias: se atienden si el paciente vuelve. */}

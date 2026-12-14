@@ -6,11 +6,10 @@ import { es } from "date-fns/locale"
 import { formatInTimeZone } from "date-fns-tz"
 import { jsPDF } from "jspdf"
 import autoTable from "jspdf-autotable"
-import { CalendarCheck, TrendingUp, UserX, Wallet, Inbox, AlertTriangle, Banknote, ArrowDownCircle, Coins, Star, ArrowUp, ArrowDown, UserPlus, Activity, Users, Stethoscope, Download, X } from "lucide-react"
+import { CalendarCheck, TrendingUp, UserX, Wallet, Inbox, Banknote, ArrowDownCircle, Coins, Star, ArrowUp, ArrowDown, UserPlus, Activity, Users, Stethoscope, Download, X } from "lucide-react"
 import { fetchTurnosPorRango } from "@/lib/data/turnos"
 import { fetchLibroDiarioPorRango, emptyLibroSlice, type LibroResumen, type LibroResumenSlice } from "@/lib/data/libro"
 import { fetchOpinionesMes, fetchLogsMes, type Opinion } from "@/lib/data/opiniones-logs"
-import { getSessionStats } from "@/lib/domain/paciente"
 import { esParticular } from "@/lib/domain/libro"
 import { ESPECIALIDADES, ESPECIALIDADES_LIST, filtrarTurnosPorEspecialidad } from "@/lib/especialidades"
 import { usePatients } from "@/lib/patients-store"
@@ -444,34 +443,6 @@ export function AdminDatos({ currentMonth }: { currentMonth: Date }) {
     }
     const maxHeat = Math.max(1, ...Array.from(heatmap.values()))
 
-    // Inasistentes del mes
-    const faltasPorPaciente = new Map<string, { nombre: string; faltas: number; justificadas: number }>()
-    for (const t of ausentes) {
-      const key = t.patientId ?? `${t.nombre} ${t.apellido}`.toLowerCase().trim()
-      const cur = faltasPorPaciente.get(key) ?? { nombre: `${t.nombre} ${t.apellido}`, faltas: 0, justificadas: 0 }
-      cur.faltas++
-      if (t.justificado) cur.justificadas++
-      faltasPorPaciente.set(key, cur)
-    }
-    const inasistentes = Array.from(faltasPorPaciente.values())
-      .sort((a, b) => b.faltas - a.faltas)
-      .slice(0, 8)
-
-    // Sesiones por agotar (estado actual, no depende del mes)
-    const porAgotar = patients
-      .map((p) => ({ p, stats: getSessionStats(p) }))
-      .filter((x): x is { p: Patient; stats: { used: number; authorized: number } } =>
-        x.stats !== null && x.stats.authorized - x.stats.used <= 2
-      )
-      .map(({ p, stats }) => ({
-        nombre: `${p.nombre} ${p.apellido}`,
-        telefono: p.telefono,
-        used: stats.used,
-        authorized: stats.authorized,
-        restantes: stats.authorized - stats.used,
-      }))
-      .sort((a, b) => a.restantes - b.restantes || a.nombre.localeCompare(b.nombre))
-
     // Recaudación del mes (libro diario): saldo diario = haber - debe
     const recaudPorDia = porDia.map(({ dia, fecha, weekday }) => {
       const l = libro.porDia[fecha]
@@ -513,8 +484,6 @@ export function AdminDatos({ currentMonth }: { currentMonth: Date }) {
       pctParticular,
       heatmap,
       maxHeat,
-      inasistentes,
-      porAgotar,
       recaudPorDia,
       totalHaber,
       totalDebe,
@@ -606,19 +575,6 @@ export function AdminDatos({ currentMonth }: { currentMonth: Date }) {
           headStyles: { fillColor: azul },
         })
         y = (doc as DocWithTable).lastAutoTable.finalY + 8
-      }
-
-      if (metrics.porAgotar.length > 0) {
-        autoTable(doc, {
-          startY: y,
-          head: [["Sesiones por agotar", "Usadas", "Restantes"]],
-          body: metrics.porAgotar.map((p) => [
-            p.nombre,
-            `${p.used}/${p.authorized}`,
-            p.restantes <= 0 ? "Agotadas" : String(p.restantes),
-          ]),
-          headStyles: { fillColor: azul },
-        })
       }
 
       doc.save(`Datos_${mesKey}.pdf`)
@@ -1139,67 +1095,6 @@ export function AdminDatos({ currentMonth }: { currentMonth: Date }) {
                     <div className="h-full rounded-full bg-[#001633]" style={{ width: `${(count / perfil.derivantesRank[0].count) * 100}%` }} />
                   </div>
                   <span className="w-7 text-right text-slate-500 tabular-nums">{count}</span>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-
-      <div className="grid lg:grid-cols-2 gap-3 items-start">
-        {/* Sesiones por agotar (estado actual, independiente del mes) */}
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm px-4 py-4">
-          <p className="text-sm font-semibold text-slate-700 flex items-center gap-1.5">
-            <AlertTriangle className="h-4 w-4 text-amber-500" />
-            Sesiones por agotar
-          </p>
-          <p className="text-[11px] text-slate-400 mb-3">Pacientes con 2 sesiones o menos de su autorización — pedirles la nueva orden</p>
-          {metrics.porAgotar.length === 0 ? (
-            <p className="text-xs text-slate-400">Ningún paciente cerca de agotar sus sesiones</p>
-          ) : (
-            <div className="divide-y divide-slate-100 max-h-72 overflow-y-auto -mx-4 px-4">
-              {metrics.porAgotar.map(({ nombre, telefono, used, authorized, restantes }) => (
-                <div key={nombre} className="flex items-center gap-2 py-2">
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm text-slate-700 truncate">{nombre}</p>
-                    {telefono && <p className="text-[11px] text-slate-400">{telefono}</p>}
-                  </div>
-                  <span className="text-[11px] text-slate-400 tabular-nums">{used}/{authorized}</span>
-                  <span
-                    className={`text-[11px] px-2 py-0.5 rounded-full border font-medium whitespace-nowrap ${
-                      restantes <= 0
-                        ? "bg-red-50 text-red-700 border-red-200"
-                        : "bg-amber-50 text-amber-700 border-amber-200"
-                    }`}
-                  >
-                    {restantes <= 0 ? "Agotadas" : `Queda${restantes !== 1 ? "n" : ""} ${restantes}`}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Inasistentes del mes */}
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm px-4 py-4">
-          <p className="text-sm font-semibold text-slate-700 flex items-center gap-1.5">
-            <UserX className="h-4 w-4 text-red-400" />
-            Inasistentes de {mesNombre}
-          </p>
-          <p className="text-[11px] text-slate-400 mb-3">Pacientes con más faltas — conviene confirmarles el turno el día antes</p>
-          {metrics.inasistentes.length === 0 ? (
-            <p className="text-xs text-slate-400">Sin ausencias este mes</p>
-          ) : (
-            <div className="divide-y divide-slate-100">
-              {metrics.inasistentes.map(({ nombre, faltas, justificadas }) => (
-                <div key={nombre} className="flex items-center gap-2 py-2">
-                  <p className="text-sm text-slate-700 truncate flex-1">{nombre}</p>
-                  {justificadas > 0 && (
-                    <span className="text-[11px] text-slate-400">{justificadas} justif.</span>
-                  )}
-                  <span className="text-[11px] px-2 py-0.5 rounded-full border font-medium bg-red-50 text-red-700 border-red-200 whitespace-nowrap">
-                    {faltas} falta{faltas !== 1 ? "s" : ""}
-                  </span>
                 </div>
               ))}
             </div>

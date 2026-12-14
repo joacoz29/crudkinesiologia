@@ -9,6 +9,7 @@ import { Patient, Turno } from "@/types"
 import { getSessionStats } from "@/lib/domain/paciente"
 import { horaToMin } from "@/lib/domain/tiempo"
 import { camposFaltantes } from "@/lib/tareas"
+import { esDeEspecialidad } from "@/lib/especialidades"
 
 export type AvisoAccion = { tipo: "ficha"; patientId: string } | { tipo: "calendario"; fecha: string }
 
@@ -48,7 +49,10 @@ export function computeAvisosRecepcion(input: {
   const reautorizar: AvisoRecepcion[] = []
   const datosHoy: AvisoRecepcion[] = []
   const datosManana: AvisoRecepcion[] = []
-  const vistos = new Set<string>()
+  // Por separado: un paciente con turno de trauma y de kine el mismo día debe
+  // poder avisar "reautorizar" por el de kine aunque el de trauma venga antes.
+  const conDatos = new Set<string>()
+  const conReautorizar = new Set<string>()
 
   for (const fecha of [hoyKey, mananaKey]) {
     const turnos = [...(turnosPorFecha[fecha] ?? [])]
@@ -57,11 +61,12 @@ export function computeAvisosRecepcion(input: {
     const cuando = fecha === hoyKey ? "Hoy" : "Mañana"
     for (const t of turnos) {
       const p = porId.get(t.patientId!)
-      if (!p || vistos.has(p.id)) continue // si viene hoy y mañana, alcanza con un aviso
-      vistos.add(p.id)
+      if (!p) continue
 
-      const stats = getSessionStats(p)
-      if (stats && stats.used >= stats.authorized) {
+      // Las sesiones autorizadas son de kinesiología: un turno de trauma no las consume
+      const stats = esDeEspecialidad(t, "kinesiologia") ? getSessionStats(p) : null
+      if (stats && stats.used >= stats.authorized && !conReautorizar.has(p.id)) {
+        conReautorizar.add(p.id)
         reautorizar.push({
           id: `reautorizar:${p.id}:${fecha}`,
           tipo: "reautorizar",
@@ -70,8 +75,10 @@ export function computeAvisosRecepcion(input: {
         })
       }
 
-      const faltan = camposFaltantes(p)
+      // Si viene hoy y mañana, alcanza con un aviso (el del primer turno)
+      const faltan = conDatos.has(p.id) ? [] : camposFaltantes(p)
       if (faltan.length > 0) {
+        conDatos.add(p.id)
         ;(fecha === hoyKey ? datosHoy : datosManana).push({
           id: `datos:${p.id}:${fecha}`,
           tipo: "datos",
@@ -86,7 +93,8 @@ export function computeAvisosRecepcion(input: {
     .filter((c) => c.pendientes > 0)
     .sort((a, b) => a.fecha.localeCompare(b.fecha))
     .map((c) => ({
-      id: `cierre:${c.fecha}:${c.pendientes}`,
+      // Sin la cantidad en el id: si van cancelando, el aviso no se vuelve a abrir solo
+      id: `cierre:${c.fecha}`,
       tipo: "cierre",
       texto: `El ${ddmm(c.fecha)} está cerrado (${c.motivo}) y ${c.pendientes === 1 ? "queda 1 turno pendiente" : `quedan ${c.pendientes} turnos pendientes`}: avisales y cancelalos o reprogramalos.`,
       accion: { tipo: "calendario", fecha: c.fecha },

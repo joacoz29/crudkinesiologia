@@ -69,6 +69,26 @@ describe("computeAvisosRecepcion", () => {
   })
 })
 
+describe("avisos por especialidad", () => {
+  it("un turno de trauma no dispara reautorizar; el de kine del mismo día sí", () => {
+    const trauma = { ...turno("b", "08:00"), especialidad: "traumatologia" } as Turno
+    const soloTrauma = computeAvisosRecepcion({ ...base, patients: [pac("b", agotado)], turnosPorFecha: { [HOY]: [trauma] } })
+    expect(soloTrauma).toEqual([])
+    const ambos = computeAvisosRecepcion({
+      ...base,
+      patients: [pac("b", agotado)],
+      turnosPorFecha: { [HOY]: [trauma, turno("b", "10:00")] },
+    })
+    expect(ambos.map((a) => a.id)).toEqual([`reautorizar:b:${HOY}`])
+  })
+
+  it("el id del día cerrado no depende de cuántos turnos quedan", () => {
+    const id = (n: number) =>
+      computeAvisosRecepcion({ ...base, patients: [], turnosPorFecha: {}, cierres: [{ fecha: "2026-12-24", motivo: "x", pendientes: n }] })[0].id
+    expect(id(17)).toBe(id(3))
+  })
+})
+
 describe("fichas antiguas", () => {
   it("lee ultima_actualizacion ISO y legacy día/mes", () => {
     const iso = pac("a", { ultima_actualizacion: { fecha: "2026-11-20T15:00:00.000Z", usuario: "x" } })

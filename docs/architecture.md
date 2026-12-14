@@ -279,8 +279,8 @@ flowchart LR
   filtran por rol ni validan la forma de los datos (ver Observaciones).
 - **No hay `middleware.ts`:** el gateo de `/login` es client-side (`onAuthStateChanged`); el
   shell se sirve a cualquiera, pero sin sesión RTDB no entrega datos.
-- Credenciales del service account en variables de entorno (`FIREBASE_*`), validadas en build
-  por `vercel-build.js`.
+- Credenciales del service account en variables de entorno (`FIREBASE_*`), configuradas en
+  Vercel (no se validan en el build).
 
 ### Auditoría / integridad
 - **Toda mutación de negocio pasa por `writeLog`** → `logs/{mes}` (lo muestra la pestaña

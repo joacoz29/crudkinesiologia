@@ -8,7 +8,7 @@ import { db } from "@/lib/firebase"
 import { Especialidad } from "@/types"
 import { ESPECIALIDADES_LIST, espDe } from "@/lib/especialidades"
 import { TZ } from "@/lib/domain/tiempo"
-import { esParticular, normalizeLibroEntradas, type LibroDiarioEntry } from "@/lib/domain/libro"
+import { esParticular, normalizeLibroEntradas, libroEntryIdPaciente, yaTieneEntradaPaciente, type LibroDiarioEntry } from "@/lib/domain/libro"
 
 // Prepara UNA entrada de paciente para el libro diario del día, o null si el
 // paciente ya tiene entrada ese día. Devuelve solo la entrada + su id para
@@ -19,15 +19,15 @@ import { esParticular, normalizeLibroEntradas, type LibroDiarioEntry } from "@/l
 export async function buildLibroDiarioEntry(
   dateKey: string,
   nombreApellido: string,
-  obraSocial: string
+  obraSocial: string,
+  patientId?: string,
 ): Promise<{ entryId: string; entry: LibroDiarioEntry } | null> {
   const snapshot = await get(ref(db, `libroDiario/${dateKey}/entradas`))
   const entradas = normalizeLibroEntradas(snapshot.val())
 
-  // Skip if this patient already has an entry for this date
-  if (entradas.some((e) => e.nombreApellido === nombreApellido)) return null
+  if (yaTieneEntradaPaciente(entradas, { patientId, nombreApellido })) return null
 
-  const entryId = crypto.randomUUID()
+  const entryId = patientId ? libroEntryIdPaciente(patientId) : crypto.randomUUID()
   const particular = esParticular(obraSocial)
   const entry: LibroDiarioEntry = {
     id: entryId,
@@ -38,6 +38,7 @@ export async function buildLibroDiarioEntry(
     debe: 0,
     haber: 0,
     createdAt: Date.now(),
+    ...(patientId && { patientId }),
   }
   return { entryId, entry }
 }
@@ -45,11 +46,12 @@ export async function buildLibroDiarioEntry(
 export async function addToLibroDiario(entry: {
   nombreApellido: string
   obraSocial: string
+  patientId?: string
   fecha?: string
 }) {
   // Fecha local de Argentina, no UTC (toISOString cae en "mañana" después de las 21:00)
   const dateKey = entry.fecha ?? formatInTimeZone(new Date(), TZ, "yyyy-MM-dd")
-  const result = await buildLibroDiarioEntry(dateKey, entry.nombreApellido, entry.obraSocial)
+  const result = await buildLibroDiarioEntry(dateKey, entry.nombreApellido, entry.obraSocial, entry.patientId)
   if (!result) return
   await update(ref(db), {
     [`libroDiario/${dateKey}/fecha`]: dateKey,

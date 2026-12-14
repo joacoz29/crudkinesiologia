@@ -43,6 +43,7 @@ interface EntradaLibroDiario {
   haber: number
   createdAt: number // epoch ms — ordena la lista por orden de carga
   especialidad?: Especialidad // ausente = kinesiología; "traumatologia" = cobro de trauma
+  patientId?: string // entradas automáticas (asistencia / sesión manual)
 }
 
 interface LibroDiarioProps {
@@ -112,6 +113,8 @@ function sanitizeEntry(e: Partial<EntradaLibroDiario>): EntradaLibroDiario {
     createdAt: Number(e?.createdAt) || 0,
     // Se preserva cualquier tag de especialidad no-default (kine va sin tag)
     ...(e.especialidad && e.especialidad !== ESP_DEFAULT ? { especialidad: e.especialidad } : {}),
+    // y el paciente de las entradas automáticas (evita duplicarlas)
+    ...(e.patientId ? { patientId: e.patientId } : {}),
   }
 }
 

@@ -835,7 +835,7 @@ export default function Page({ searchParams }: { searchParams: { [key: string]: 
         }}
       />
 
-      {/* Banner global de "sin conexión" (overlay fijo abajo-centro). */}
+      {/* Banner global de "sin conexión" (overlay fijo arriba al centro). */}
 
       <ConnectionStatus />
     </div>

@@ -20,6 +20,29 @@ export interface LibroDiarioEntry {
   // devuelve ordenadas por uuid (azaroso), no por cuándo se agregaron.
   createdAt?: number
   especialidad?: Especialidad // ausente = kinesiología (retrocompat)
+  /** Paciente de la entrada automática (asistencia / sesión manual) */
+  patientId?: string
+}
+
+// Entrada automática de un paciente en el día: id fijo por paciente, así dos
+// confirmaciones simultáneas escriben la MISMA entrada en vez de duplicarla.
+export const libroEntryIdPaciente = (patientId: string) => `pac-${patientId}`
+
+const normNombre = (s: string | undefined) =>
+  (s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim()
+
+/** ¿El paciente ya tiene su entrada ese día? Por paciente o por nombre (sin acentos/mayúsculas/espacios). */
+export function yaTieneEntradaPaciente(
+  entradas: (LibroDiarioEntry & { id: string })[],
+  p: { patientId?: string; nombreApellido: string },
+): boolean {
+  const nombre = normNombre(p.nombreApellido)
+  return entradas.some(
+    (e) =>
+      (e.tipo ?? "Paciente") === "Paciente" &&
+      ((!!p.patientId && (e.patientId === p.patientId || e.id === libroEntryIdPaciente(p.patientId))) ||
+        (nombre !== "" && normNombre(e.nombreApellido) === nombre)),
+  )
 }
 
 // Normaliza las entradas del libro diario soportando ambos formatos:

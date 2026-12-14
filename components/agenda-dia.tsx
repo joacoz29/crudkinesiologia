@@ -60,6 +60,8 @@ interface AgendaDiaProps {
   onMarcarNoLaborable?: () => void
   onQuitarNoLaborable?: () => void
   onCancelarPendientes?: () => void
+  /** Pendientes del día de TODAS las especialidades (lo que cancela "Cancelar pendientes") */
+  pendientesTodas?: number
   onNuevoTurno: (hora: string) => void
   onEditarTurno: (turno: Turno) => void
   onPrevDay: () => void
@@ -68,7 +70,7 @@ interface AgendaDiaProps {
 }
 
 export function AgendaDia({
-  fecha, turnos, feriado, noLaborable, onMarcarNoLaborable, onQuitarNoLaborable, onCancelarPendientes,
+  fecha, turnos, feriado, noLaborable, onMarcarNoLaborable, onQuitarNoLaborable, onCancelarPendientes, pendientesTodas,
   onNuevoTurno, onEditarTurno, onPrevDay, onNextDay, onConfirmarAsistencia,
 }: AgendaDiaProps) {
   const [filterEstado, setFilterEstado] = useState<TurnoEstado | null>(null)
@@ -83,7 +85,7 @@ export function AgendaDia({
 
   const hasFilter = filterEstado !== null || searchName.trim() !== ""
   const cerrado = !!noLaborable
-  const pendientesDelDia = turnos.filter((t) => t.estado === "pendiente").length
+  const pendientesDelDia = pendientesTodas ?? turnos.filter((t) => t.estado === "pendiente").length
 
   // Día futuro: no se puede confirmar asistencia (todavía no pasó)
   const esFuturo = (() => {

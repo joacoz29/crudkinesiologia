@@ -159,11 +159,12 @@ export function AdminPanel({ vistaPedida = null }: { vistaPedida?: { vista: "sug
   const esMesActual = mesKey === format(new Date(), "yyyy-MM")
 
   // Logs del mes (caché de sesión; revalida solo el mes actual). Filtros en memoria.
-  // Misma key que la pestaña Datos (pacientes nuevos) → caché compartida.
+  // Misma key que la pestaña Datos (pacientes nuevos) → caché compartida. Lazy: solo
+  // con la vista Registro activa (~0,6 MB por mes; Opiniones/Sugerencias no los usan).
   const { data: logs, isLoading } = useCachedMonth<LogEntry[]>(
     `logs/${mesKey}`,
     () => fetchLogsMes(mesKey),
-    { revalidate: esMesActual, fallback: [] },
+    { enabled: vista === "registro", revalidate: esMesActual, fallback: [] },
   )
 
   // Opiniones: lazy (solo cuando la vista está activa) + caché por mes (compartida con Datos)

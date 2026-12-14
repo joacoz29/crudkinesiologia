@@ -91,3 +91,18 @@ function pushKeyTime(id: string): number {
 export function altaPacienteMs(p: Patient): number {
   return typeof p.createdAt === "number" ? p.createdAt : pushKeyTime(p.id)
 }
+
+// Búsqueda de pacientes: sin acentos ni mayúsculas, por palabras en cualquier
+// orden ("juan perez", "perez juan" y "pérez" encuentran a "Juan Pérez"). Si la
+// búsqueda son solo dígitos y separadores ("12.345.678"), se compara contra el DNI.
+const sinAcentos = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+
+export function coincideBusqueda(p: Pick<Patient, "nombre" | "apellido" | "dni">, busqueda: string): boolean {
+  const q = sinAcentos(busqueda).trim()
+  if (!q) return true
+  // `dni` puede venir como número en registros legacy
+  const dni = String(p.dni ?? "")
+  if (/^[\d.\s-]+$/.test(q)) return dni.replace(/\D/g, "").includes(q.replace(/\D/g, ""))
+  const texto = sinAcentos(`${p.nombre ?? ""} ${p.apellido ?? ""} ${dni}`)
+  return q.split(/\s+/).every((palabra) => texto.includes(palabra))
+}

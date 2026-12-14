@@ -5,7 +5,7 @@ import { ref, onValue, off, DataSnapshot } from "firebase/database"
 import { onAuthStateChanged } from "firebase/auth"
 import { db, auth } from "@/lib/firebase"
 import { Patient } from "@/types"
-import { altaPacienteMs } from "@/lib/domain/paciente"
+import { altaPacienteMs, coincideBusqueda } from "@/lib/domain/paciente"
 
 // Caché compartida de la colección `pacientes`.
 //
@@ -115,26 +115,7 @@ export function queryPatients(
   const { search = "", page = 1, limit = 10 } = opts
 
   let filtered = all
-  if (search) {
-    const s = search.toLowerCase()
-    // Solo tratamos la búsqueda como DNI cuando son dígitos y separadores
-    // ("12.345.678", "12 345 678"…). Así un término mixto como "a1" no termina
-    // matcheando a todos los pacientes que tengan un 1 en el DNI.
-    const sDigits = /^[\d.\s-]+$/.test(s) ? s.replace(/\D/g, "") : ""
-    filtered = all.filter((p) => {
-      // `dni` puede venir como número en registros legacy: normalizar a string
-      // antes de comparar. Un `p.dni?.toLowerCase()` directo tira TypeError sobre
-      // un number (el `?.` solo corta null/undefined) y rompía toda la búsqueda.
-      const dni = String(p.dni ?? "").toLowerCase()
-      return (
-        p.nombre?.toLowerCase().includes(s) ||
-        p.apellido?.toLowerCase().includes(s) ||
-        dni.includes(s) ||
-        // Permite buscar "12.345.678" contra un DNI guardado como "12345678"
-        (sDigits !== "" && dni.replace(/\D/g, "").includes(sDigits))
-      )
-    })
-  }
+  if (search) filtered = all.filter((p) => coincideBusqueda(p, search))
 
   const sorted = [...filtered].sort((a, b) => {
     const diff = altaPacienteMs(b) - altaPacienteMs(a) // más reciente primero

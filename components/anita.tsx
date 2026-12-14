@@ -8,7 +8,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { usePatients } from "@/lib/patients-store"
 import { gruposDuplicados } from "@/lib/dedup"
-import { useCachedMonth } from "@/lib/monthly-cache"
+import { useCachedMonth, setCachedMonth } from "@/lib/monthly-cache"
 import {
   enviarSugerencia,
   fetchSugerenciasMes,
@@ -249,6 +249,9 @@ export function Anita({
   const faciles = grupos.filter((g) => g.tipo === "misma_persona").length
 
   const mesActual = mesSugerencias()
+  // La primera lectura la hace el hook; después se refresca con el mismo ciclo que
+  // los avisos (ver refrescar) escribiendo en la caché compartida con el panel admin.
+  const [, setSugTick] = useState(0)
   const { data: sugerencias } = useCachedMonth<Sugerencia[]>(
     `sugerencias/${mesActual}`,
     () => fetchSugerenciasMes(mesActual),
@@ -280,7 +283,14 @@ export function Anita({
   refrescar.current = () => {
     if (!esRecepcion || cargandoCierres) return
     if (Date.now() - ultimoFetch.current < REFRESCO_MIN_MS) return
+    const primera = ultimoFetch.current === 0
     ultimoFetch.current = Date.now()
+    if (esAdmin && !primera) {
+      const mes = mesSugerencias()
+      fetchSugerenciasMes(mes)
+        .then((v) => { setCachedMonth(`sugerencias/${mes}`, v); setSugTick((x) => x + 1) })
+        .catch(() => {})
+    }
     const hoy = hoyAR()
     const diasCerrados = Array.from({ length: DIAS_CIERRES }, (_, i) => sumarDias(hoy, i)).filter((f) => noLaborable(f))
     Promise.all([

@@ -101,7 +101,7 @@ export async function confirmarAsistencia(params: {
     remaining = latest.sesionesAutorizadas - (latest.sesiones.length + 1)
   }
 
-  const libro = await buildLibroDiarioEntry(fecha, `${nombre} ${apellido}`, (raw.obraSocial as string) || "-")
+  const libro = await buildLibroDiarioEntry(fecha, `${nombre} ${apellido}`, (raw.obraSocial as string) || "-", patientId)
   if (libro) {
     // Escritura puntual de la entrada (no pisa otras entradas del día); el revert
     // solo borra la entrada agregada

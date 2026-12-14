@@ -45,7 +45,8 @@ export default function RootLayout({
         {/* Toasts de sonner (toast.success/error/...): esquina inferior derecha,
             con colores por tipo (richColors) y la animación fluida de sonner.
             El FAB "ir al final" del libro se movió a la izquierda para no pisarse. */}
-        <Toaster position="bottom-right" richColors closeButton />
+        {/* Abajo al centro: la esquina derecha es de Anita */}
+        <Toaster position="bottom-center" richColors closeButton />
       </body>
     </html>
   )

@@ -634,6 +634,7 @@ export function Calendario({
           onMarcarNoLaborable={puedeGestionarCierres ? () => setMarcarOpen(true) : undefined}
           onQuitarNoLaborable={puedeGestionarCierres ? () => handleQuitarNoLaborable(selectedDateKey) : undefined}
           onCancelarPendientes={() => setCancelarOpen(true)}
+          pendientesTodas={(turnosPorFecha[selectedDateKey] ?? []).filter((t) => t.estado === "pendiente").length}
           onNuevoTurno={(hora) => openNuevoTurno(selectedDate, hora)}
           onEditarTurno={(turno) => {
             setSelectedTurno(turno)

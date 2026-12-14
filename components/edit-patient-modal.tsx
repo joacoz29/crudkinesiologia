@@ -228,14 +228,18 @@ export function EditPatientModal({
   // "Hoy" en hora argentina (no UTC): después de las 21:00 el día UTC ya es mañana
   const hoyKey = formatInTimeZone(new Date(), "America/Argentina/Buenos_Aires", "yyyy-MM-dd")
   const turnosFuturos = turnos.filter((t) => t.fecha >= hoyKey)
+  // "Eliminar todos": de HOY solo los pendientes — un turno de hoy ya marcado
+  // (asistió/ausente) es registro: borrarlo dejaría la sesión o la falta en el
+  // tratamiento sin su turno.
+  const turnosAEliminar = turnosFuturos.filter((t) => t.fecha > hoyKey || t.estado === "pendiente")
   const pasadosPendientes = turnos.filter((t) => t.fecha < hoyKey && t.estado === "pendiente")
-  const pasadosCount = turnos.length - turnosFuturos.length
+  const pasadosCount = turnos.length - turnosAEliminar.length
   // Futuros en días no laborables: se CANCELAN en vez de borrarse. Las reglas RTDB
   // no permiten crear turnos en días cerrados, así que el "Deshacer" no podría
   // recrearlos (y al ser atómico fallaría entero); cambiar el estado sí se permite.
   const { noLaborable } = useDiasNoLaborables()
-  const futurosABorrar = turnosFuturos.filter((t) => !noLaborable(t.fecha))
-  const futurosEnCierre = turnosFuturos.filter((t) => !!noLaborable(t.fecha) && t.estado !== "cancelado")
+  const futurosABorrar = turnosAEliminar.filter((t) => !noLaborable(t.fecha))
+  const futurosEnCierre = turnosAEliminar.filter((t) => !!noLaborable(t.fecha) && t.estado !== "cancelado")
 
   const handleDeleteTurno = async (turno: TurnoConFecha) => {
     setDeletingTurnoId(turno.id)
@@ -430,6 +434,7 @@ export function EditPatientModal({
         await addToLibroDiario({
           nombreApellido: `${updatedPatient.nombre} ${updatedPatient.apellido}`,
           obraSocial: updatedPatient.obraSocial,
+          patientId: updatedPatient.id,
         })
       }
 
@@ -658,7 +663,7 @@ export function EditPatientModal({
                       WhatsApp
                     </Button>
                   )}
-                  {(turnosFuturos.length > 0 || pasadosPendientes.length > 0) && (
+                  {(turnosAEliminar.length > 0 || pasadosPendientes.length > 0) && (
                     <Button
                       type="button"
                       variant="ghost"
@@ -756,7 +761,7 @@ export function EditPatientModal({
           <AlertDialogHeader>
             <AlertDialogTitle>¿Eliminar los turnos próximos?</AlertDialogTitle>
             <AlertDialogDescription>
-              {turnosFuturos.length === 0
+              {turnosAEliminar.length === 0
                 ? `${editedPatient?.nombre} ${editedPatient?.apellido} no tiene turnos próximos. `
                 : futurosABorrar.length > 0
                 ? `Se eliminarán ${futurosABorrar.length} turno${futurosABorrar.length !== 1 ? "s" : ""} desde hoy en adelante de ${editedPatient?.nombre} ${editedPatient?.apellido}. `
